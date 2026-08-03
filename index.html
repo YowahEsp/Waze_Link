@@ -326,8 +326,10 @@ async function leer(texto, saltar){
 
     if(res && res.lat !== undefined && res.lat !== null){
       p = {lat:+res.lat, lon:+res.lon};
-      estado("ok","Punto localizado");
-      pintar(p, nombre ? "<b>"+escapar(nombre)+"</b>" : "Coordenadas obtenidas del enlace corto.");
+      const aprox = res.origen === "direccion";
+      estado("ok", aprox ? "Punto aproximado por la dirección" : "Punto localizado");
+      pintar(p, (nombre ? "<b>"+escapar(nombre)+"</b>" : "Coordenadas obtenidas del enlace corto.") +
+                (aprox ? "<br>El enlace no traía coordenadas: se han deducido de la dirección." : ""));
       recordar(nombre || txt, p);
       if(saltar) irAWaze();
       return;
