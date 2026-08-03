@@ -364,7 +364,17 @@ function urlWaze(){
 }
 function irAWaze(){
   const u = urlWaze();
-  if(u) location.href = u;
+  if(!u) return;
+  // En Android se dirige el intent al paquete de Waze: entra en la aplicación
+  // sin pasar por la página de waze.com. Si no está instalada, cae al enlace web.
+  if(/Android/i.test(navigator.userAgent)){
+    const cola = u.slice(u.indexOf("?"));
+    location.href = "intent://waze.com/ul" + cola +
+      "#Intent;scheme=https;package=com.waze;S.browser_fallback_url=" +
+      encodeURIComponent(u) + ";end";
+    return;
+  }
+  location.href = u;
 }
 function irAMaps(){
   if(!punto) return;
