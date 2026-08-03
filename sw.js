@@ -1,4 +1,4 @@
-const CACHE = "maps-waze-v2";
+const CACHE = "maps-waze-v3";
 const NUCLEO = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {

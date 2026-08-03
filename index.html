@@ -291,7 +291,8 @@ async function resolver(url){
   const reloj = setTimeout(()=>ctrl.abort(), 12000);
   try{
     const r = await fetch(base + "/?u=" + encodeURIComponent(url), {signal: ctrl.signal});
-    if(!r.ok) throw new Error("HTTP " + r.status);
+    // El 404 significa "resuelto, pero sin coordenadas": el cuerpo sigue sirviendo.
+    if(!r.ok && r.status !== 404) throw new Error("HTTP " + r.status);
     return await r.json();
   } finally { clearTimeout(reloj); }
 }
@@ -312,32 +313,38 @@ async function leer(texto, saltar){
 
   const corto = (P.corto.exec(txt) || [])[0];
   if(corto){
+    // Google Maps suele adjuntar el nombre del sitio junto al enlace: es la mejor
+    // red de seguridad si el resolutor falla.
+    const nomLocal = nombreDe(txt);
     estado("trabajando","Resolviendo enlace corto…");
     pintar(null, "");
-    try{
-      const res = await resolver(corto);
-      if(res && res.lat !== undefined && res.lat !== null){
-        p = {lat:+res.lat, lon:+res.lon};
-        estado("ok","Punto localizado");
-        pintar(p, res.nombre ? "<b>"+escapar(res.nombre)+"</b>" : "Coordenadas obtenidas del enlace corto.");
-        recordar(res.nombre || txt, p);
-        if(saltar) irAWaze();
-        return;
-      }
-      if(res && res.nombre){
-        estado("ok","Sin coordenadas: se buscará por nombre");
-        pintar({texto: res.nombre}, "<b>"+escapar(res.nombre)+"</b>");
-        if(saltar) irAWaze();
-        return;
-      }
-      throw new Error("sin datos");
-    }catch(e){
-      const nom = nombreDe(txt);
-      estado("error", elProxy.value ? "El enlace corto no se pudo resolver" : "Falta el resolutor en Ajustes");
-      pintar(nom ? {texto:nom} : null, nom ? "Se enviará a Waze como búsqueda de texto." :
-        "Abre el enlace en el navegador y copia la dirección larga, o configura el resolutor.");
+
+    let res = null;
+    try{ res = await resolver(corto); }catch(e){}
+
+    const nombre = (res && util(res.nombre)) ? res.nombre : nomLocal;
+
+    if(res && res.lat !== undefined && res.lat !== null){
+      p = {lat:+res.lat, lon:+res.lon};
+      estado("ok","Punto localizado");
+      pintar(p, nombre ? "<b>"+escapar(nombre)+"</b>" : "Coordenadas obtenidas del enlace corto.");
+      recordar(nombre || txt, p);
+      if(saltar) irAWaze();
       return;
     }
+    if(util(nombre)){
+      estado("error","Sin coordenadas: se buscará por nombre");
+      pintar({texto: nombre},
+        "<b>"+escapar(nombre)+"</b><br>El enlace no dio coordenadas; Waze buscará este nombre.");
+      recordar(nombre, null);
+      if(saltar) irAWaze();
+      return;
+    }
+    estado("error", elProxy.value ? "El enlace corto no se pudo resolver" : "Falta el resolutor en Ajustes");
+    pintar(null, elProxy.value
+      ? "Vuelve a intentarlo, o abre el enlace en el navegador y copia la dirección larga."
+      : "Configura el resolutor en Ajustes.");
+    return;
   }
 
   const nom = nombreDe(txt);
@@ -353,6 +360,10 @@ async function leer(texto, saltar){
 }
 
 const escapar = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// Títulos de páginas de error que Google devuelve a veces en lugar del destino.
+const INUTIL = /^(google maps|dynamic link|link not found|page not found|error|404|not found|sign in|iniciar sesi[oó]n|antes de continuar)/i;
+const util = n => !!n && String(n).trim().length > 2 && !INUTIL.test(String(n).trim());
 
 /* ---------- salidas ---------- */
 function urlWaze(){
