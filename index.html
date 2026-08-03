@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Maps → Waze</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#1F4E79">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+  :root{
+    --navy:#1F4E79; --navy-900:#12314b; --navy-700:#1a4267;
+    --turquesa:#2A9D8F; --ambar:#E9A23B; --verde:#4C9A2A; --rojo:#E25E4B;
+    --tinta:#eaf2f8; --tenue:#93b3cd;
+    --mono:ui-monospace,"SF Mono","Roboto Mono","DejaVu Sans Mono",monospace;
+    --cuerpo:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{min-height:100%}
+  body{
+    font-family:var(--cuerpo);
+    background:var(--navy-900);
+    background-image:radial-gradient(120% 80% at 50% -10%,#2a5f8f 0%,var(--navy-900) 62%);
+    color:var(--tinta);
+    padding:18px 16px calc(24px + env(safe-area-inset-bottom));
+    display:flex;justify-content:center;
+    -webkit-text-size-adjust:100%;
+  }
+  .app{width:100%;max-width:480px}
+
+  header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+  .marca{
+    width:34px;height:34px;border-radius:9px;flex:none;
+    background:var(--ambar);display:grid;place-items:center;
+  }
+  .marca svg{width:20px;height:20px}
+  h1{font-size:15px;font-weight:700;letter-spacing:.02em}
+  h1 small{display:block;font-size:11px;font-weight:400;color:var(--tenue);letter-spacing:.06em;text-transform:uppercase}
+
+  /* Visor de coordenadas */
+  .visor{
+    background:rgba(0,0,0,.28);
+    border:1px solid rgba(255,255,255,.10);
+    border-radius:16px;padding:18px 18px 14px;margin-bottom:14px;
+  }
+  .estado{
+    display:flex;align-items:center;gap:8px;
+    font-size:11px;letter-spacing:.10em;text-transform:uppercase;color:var(--tenue);
+    margin-bottom:12px;min-height:16px;
+  }
+  .led{width:8px;height:8px;border-radius:50%;background:var(--tenue);flex:none;transition:background .2s}
+  .estado[data-e="ok"] .led{background:var(--verde);box-shadow:0 0 10px var(--verde)}
+  .estado[data-e="trabajando"] .led{background:var(--ambar);animation:latir 1s infinite}
+  .estado[data-e="error"] .led{background:var(--rojo)}
+  @keyframes latir{50%{opacity:.25}}
+
+  .cifras{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:baseline}
+  .eje{font-family:var(--mono);font-size:11px;color:var(--turquesa);letter-spacing:.14em}
+  .val{font-family:var(--mono);font-size:26px;font-weight:600;line-height:1.15;letter-spacing:-.02em;
+       overflow-wrap:anywhere}
+  .val.vacio{color:#3f6d95}
+  .etiqueta{
+    margin-top:12px;padding-top:11px;border-top:1px solid rgba(255,255,255,.08);
+    font-size:13px;color:var(--tenue);min-height:18px;overflow-wrap:anywhere;
+  }
+  .etiqueta b{color:var(--tinta);font-weight:600}
+
+  /* Entrada */
+  textarea{
+    width:100%;min-height:88px;resize:vertical;
+    background:rgba(255,255,255,.05);color:var(--tinta);
+    border:1px solid rgba(255,255,255,.14);border-radius:12px;
+    padding:12px 13px;font-family:var(--mono);font-size:13px;line-height:1.5;
+  }
+  textarea::placeholder{color:#5d87ab}
+  textarea:focus{outline:2px solid var(--turquesa);outline-offset:1px;border-color:transparent}
+
+  .fila{display:flex;gap:9px;margin-top:9px}
+  button{
+    font-family:var(--cuerpo);font-size:14px;font-weight:600;
+    border:0;border-radius:12px;padding:13px 14px;cursor:pointer;
+    color:var(--navy-900);background:var(--tinta);
+    transition:transform .08s,filter .15s;
+  }
+  button:active{transform:scale(.985)}
+  button:focus-visible{outline:2px solid var(--ambar);outline-offset:2px}
+  button[disabled]{opacity:.42;cursor:default}
+  .secundario{background:rgba(255,255,255,.09);color:var(--tinta);flex:1}
+  .principal{
+    width:100%;margin-top:12px;padding:16px;font-size:16px;
+    background:var(--ambar);color:#3a2500;
+    display:flex;align-items:center;justify-content:center;gap:9px;
+  }
+  .principal svg{width:19px;height:19px}
+  .terciario{background:transparent;color:var(--tenue);font-weight:400;font-size:12.5px;padding:9px 10px;flex:1;
+             border:1px solid rgba(255,255,255,.10)}
+
+  details{margin-top:20px;border-top:1px solid rgba(255,255,255,.08);padding-top:12px}
+  summary{font-size:12px;color:var(--tenue);cursor:pointer;letter-spacing:.04em}
+  summary::-webkit-details-marker{display:none}
+  summary:before{content:"▸ ";color:var(--turquesa)}
+  details[open] summary:before{content:"▾ "}
+  .ajuste{margin-top:12px}
+  label.campo{display:block;font-size:11px;color:var(--tenue);letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px}
+  input[type=url]{
+    width:100%;background:rgba(255,255,255,.05);color:var(--tinta);
+    border:1px solid rgba(255,255,255,.14);border-radius:10px;
+    padding:10px 12px;font-family:var(--mono);font-size:12px;
+  }
+  input[type=url]:focus{outline:2px solid var(--turquesa);outline-offset:1px;border-color:transparent}
+  .check{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:13px;color:var(--tinta)}
+  .check input{width:18px;height:18px;accent-color:var(--turquesa)}
+  .nota{font-size:11.5px;color:var(--tenue);line-height:1.55;margin-top:10px}
+  .nota code{font-family:var(--mono);color:var(--turquesa);font-size:11px}
+
+  .hist{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+  .hist button{
+    background:rgba(255,255,255,.05);color:var(--tinta);text-align:left;
+    font-weight:400;font-size:12.5px;padding:10px 12px;font-family:var(--mono);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="marca">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#3a2500" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.4"/>
+      </svg>
+    </div>
+    <h1>Maps → Waze<small>Navegar al punto compartido</small></h1>
+  </header>
+
+  <div class="visor">
+    <div class="estado" id="estado" data-e="espera"><span class="led"></span><span id="estadoTxt">Sin punto</span></div>
+    <div class="cifras">
+      <span class="eje">LAT</span><span class="val vacio" id="lat">—</span>
+      <span class="eje">LON</span><span class="val vacio" id="lon">—</span>
+    </div>
+    <div class="etiqueta" id="etiqueta"></div>
+  </div>
+
+  <textarea id="entrada" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off"
+    placeholder="Pega aquí el enlace de Google Maps, unas coordenadas o una dirección…"></textarea>
+
+  <div class="fila">
+    <button class="secundario" id="btnPegar">Pegar</button>
+    <button class="secundario" id="btnLeer">Leer punto</button>
+  </div>
+
+  <button class="principal" id="btnWaze" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 11 21 3l-8 18-2-7-8-3Z"/>
+    </svg>
+    <span id="btnWazeTxt">Navegar con Waze</span>
+  </button>
+
+  <div class="fila">
+    <button class="terciario" id="btnMaps">Ver en Google Maps</button>
+    <button class="terciario" id="btnCopiar">Copiar coordenadas</button>
+  </div>
+
+  <details id="panelAjustes">
+    <summary>Ajustes y recientes</summary>
+
+    <div class="ajuste">
+      <label class="campo" for="proxy">Resolutor de enlaces cortos</label>
+      <input type="url" id="proxy" placeholder="https://tu-worker.workers.dev" spellcheck="false">
+      <p class="nota">Los enlaces <code>maps.app.goo.gl</code> no llevan coordenadas dentro: hay que abrirlos en un servidor para ver adónde apuntan. Despliega <code>worker.js</code> en Cloudflare y pega aquí su dirección. Sin esto, los enlaces cortos se envían a Waze como búsqueda de texto.</p>
+    </div>
+
+    <div class="check">
+      <input type="checkbox" id="auto" checked>
+      <label for="auto">Saltar a Waze sin confirmar al compartir</label>
+    </div>
+    <div class="check">
+      <input type="checkbox" id="navegar" checked>
+      <label for="navegar">Iniciar la ruta al llegar (en vez de solo mostrar)</label>
+    </div>
+
+    <div class="hist" id="hist"></div>
+  </details>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- almacenamiento tolerante a fallos ---------- */
+const alm = {
+  leer(k, def){ try{ const v = localStorage.getItem(k); return v===null?def:JSON.parse(v); }catch(e){ return def; } },
+  guardar(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+
+const $ = id => document.getElementById(id);
+const elEstado=$("estado"), elEstadoTxt=$("estadoTxt"), elLat=$("lat"), elLon=$("lon"),
+      elEtiq=$("etiqueta"), elEntrada=$("entrada"), elWaze=$("btnWaze"), elWazeTxt=$("btnWazeTxt"),
+      elProxy=$("proxy"), elAuto=$("auto"), elNavegar=$("navegar"), elHist=$("hist");
+
+let punto = null;   // {lat, lon} | {texto} | null
+
+/* ---------- patrones ---------- */
+const P = {
+  // punto exacto del lugar, dentro de data= ; más fiable que el centro del mapa
+  exacto : /!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
+  // parámetros de consulta habituales
+  param  : /[?&](?:q|query|ll|sll|center|daddr|destination|viewpoint)=(-?\d{1,3}(?:\.\d+)?)(?:,|%2C|%2c)\s*(-?\d{1,3}(?:\.\d+)?)/i,
+  // centro del viewport /@lat,lon,17z
+  centro : /[\/@](-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+  // par suelto pegado a mano
+  suelto : /(^|[\s(])(-?\d{1,3}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)($|[\s)])/,
+  // grados, minutos, segundos
+  dms    : /(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′’]\s*([\d.]+)?\s*["″”]?\s*([NSns])[,;\s]+(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′’]\s*([\d.]+)?\s*["″”]?\s*([EWOewo])/,
+  corto  : /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs|maps\.google\.[a-z.]+\/maps\?cid=)[^\s"'<>]+/i,
+  url    : /https?:\/\/[^\s"'<>]+/,
+  lugar  : /\/maps\/place\/([^\/@?]+)/,
+  pluscode:/\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/
+};
+
+const valido = (a,b) => Number.isFinite(a) && Number.isFinite(b) &&
+                        Math.abs(a)<=90 && Math.abs(b)<=180 && !(a===0&&b===0);
+
+function coordsDe(txt){
+  if(!txt) return null;
+  let m;
+
+  if((m = P.dms.exec(txt))){
+    const dec = (g,mi,s,h) => {
+      let v = (+g) + (+mi)/60 + (parseFloat(s)||0)/3600;
+      return /[SWOsw o]/i.test(h) && !/[NEne]/.test(h) ? -v : v;
+    };
+    const lat = dec(m[1],m[2],m[3],m[4]), lon = dec(m[5],m[6],m[7],m[8]);
+    if(valido(lat,lon)) return {lat, lon};
+  }
+
+  const plano = (()=>{ try{ return decodeURIComponent(txt); }catch(e){ return txt; } })();
+
+  for(const re of [P.exacto, P.param]){
+    for(const fuente of [txt, plano]){
+      if((m = re.exec(fuente))){
+        const lat=+m[1], lon=+m[2];
+        if(valido(lat,lon)) return {lat, lon};
+      }
+    }
+  }
+  if((m = P.centro.exec(plano))){
+    const lat=+m[1], lon=+m[2];
+    if(valido(lat,lon)) return {lat, lon};
+  }
+  if(!P.url.test(txt) && (m = P.suelto.exec(txt))){
+    const lat=+m[2], lon=+m[3];
+    if(valido(lat,lon)) return {lat, lon};
+  }
+  return null;
+}
+
+function nombreDe(txt){
+  let m;
+  if((m = P.lugar.exec(txt))){
+    try{ return decodeURIComponent(m[1]).replace(/\+/g," ").trim(); }catch(e){}
+  }
+  if((m = P.pluscode.exec(txt))) return m[0];
+  // texto compartido sin URL: sirve como dirección
+  const limpio = txt.replace(P.url,"").replace(/\s+/g," ").trim();
+  return limpio.length > 2 ? limpio : null;
+}
+
+/* ---------- interfaz ---------- */
+function estado(clase, texto){ elEstado.dataset.e = clase; elEstadoTxt.textContent = texto; }
+
+function pintar(p, nota){
+  punto = p;
+  const hay = p && p.lat !== undefined;
+  elLat.textContent = hay ? p.lat.toFixed(6) : "—";
+  elLon.textContent = hay ? p.lon.toFixed(6) : "—";
+  elLat.classList.toggle("vacio", !hay);
+  elLon.classList.toggle("vacio", !hay);
+  elEtiq.innerHTML = nota || "";
+  elWaze.disabled = !p;
+  elWazeTxt.textContent = (p && !hay) ? "Buscar en Waze" : "Navegar con Waze";
+}
+
+/* ---------- resolución de enlaces cortos ---------- */
+async function resolver(url){
+  const base = (elProxy.value || "").trim().replace(/\/+$/,"");
+  if(!base) return null;
+  const ctrl = new AbortController();
+  const reloj = setTimeout(()=>ctrl.abort(), 12000);
+  try{
+    const r = await fetch(base + "/?u=" + encodeURIComponent(url), {signal: ctrl.signal});
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } finally { clearTimeout(reloj); }
+}
+
+/* ---------- proceso principal ---------- */
+async function leer(texto, saltar){
+  const txt = (texto || "").trim();
+  if(!txt){ estado("error","Nada que leer"); pintar(null); return; }
+
+  let p = coordsDe(txt);
+  if(p){
+    estado("ok","Punto localizado");
+    pintar(p, "Coordenadas extraídas del enlace.");
+    recordar(txt, p);
+    if(saltar) irAWaze();
+    return;
+  }
+
+  const corto = (P.corto.exec(txt) || [])[0];
+  if(corto){
+    estado("trabajando","Resolviendo enlace corto…");
+    pintar(null, "");
+    try{
+      const res = await resolver(corto);
+      if(res && res.lat !== undefined && res.lat !== null){
+        p = {lat:+res.lat, lon:+res.lon};
+        estado("ok","Punto localizado");
+        pintar(p, res.nombre ? "<b>"+escapar(res.nombre)+"</b>" : "Coordenadas obtenidas del enlace corto.");
+        recordar(res.nombre || txt, p);
+        if(saltar) irAWaze();
+        return;
+      }
+      if(res && res.nombre){
+        estado("ok","Sin coordenadas: se buscará por nombre");
+        pintar({texto: res.nombre}, "<b>"+escapar(res.nombre)+"</b>");
+        if(saltar) irAWaze();
+        return;
+      }
+      throw new Error("sin datos");
+    }catch(e){
+      const nom = nombreDe(txt);
+      estado("error", elProxy.value ? "El enlace corto no se pudo resolver" : "Falta el resolutor en Ajustes");
+      pintar(nom ? {texto:nom} : null, nom ? "Se enviará a Waze como búsqueda de texto." :
+        "Abre el enlace en el navegador y copia la dirección larga, o configura el resolutor.");
+      return;
+    }
+  }
+
+  const nom = nombreDe(txt);
+  if(nom){
+    estado("ok","Sin coordenadas: se buscará por nombre");
+    pintar({texto: nom}, "<b>"+escapar(nom)+"</b>");
+    recordar(nom, null);
+    if(saltar) irAWaze();
+    return;
+  }
+  estado("error","No se reconoce el formato");
+  pintar(null, "Pega un enlace de Google Maps, un par de coordenadas o una dirección.");
+}
+
+const escapar = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- salidas ---------- */
+function urlWaze(){
+  if(!punto) return null;
+  const nav = elNavegar.checked ? "&navigate=yes" : "";
+  return punto.lat !== undefined
+    ? "https://waze.com/ul?ll=" + punto.lat.toFixed(6) + "%2C" + punto.lon.toFixed(6) + nav
+    : "https://waze.com/ul?q=" + encodeURIComponent(punto.texto) + nav;
+}
+function irAWaze(){
+  const u = urlWaze();
+  if(u) location.href = u;
+}
+function irAMaps(){
+  if(!punto) return;
+  const q = punto.lat !== undefined ? punto.lat + "," + punto.lon : punto.texto;
+  open("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q), "_blank", "noopener");
+}
+async function copiar(){
+  if(!punto) return;
+  const t = punto.lat !== undefined ? punto.lat.toFixed(6) + ", " + punto.lon.toFixed(6) : punto.texto;
+  try{ await navigator.clipboard.writeText(t); estado("ok","Copiado al portapapeles"); }
+  catch(e){ estado("error","El navegador no deja copiar"); }
+}
+
+/* ---------- recientes ---------- */
+function recordar(titulo, p){
+  const t = String(titulo).slice(0,90);
+  let h = alm.leer("waze_hist", []);
+  h = h.filter(x => x.t !== t);
+  h.unshift({t, p});
+  alm.guardar("waze_hist", h.slice(0,6));
+  pintarHist();
+}
+function pintarHist(){
+  const h = alm.leer("waze_hist", []);
+  elHist.innerHTML = "";
+  h.forEach(x => {
+    const b = document.createElement("button");
+    b.textContent = (x.p ? "◎ " : "⌕ ") + x.t;
+    b.onclick = () => {
+      if(x.p){ pintar(x.p, "<b>"+escapar(x.t)+"</b>"); estado("ok","Punto recuperado"); }
+      else   { pintar({texto:x.t}, "<b>"+escapar(x.t)+"</b>"); estado("ok","Búsqueda recuperada"); }
+    };
+    elHist.appendChild(b);
+  });
+}
+
+/* ---------- eventos ---------- */
+$("btnLeer").onclick = () => leer(elEntrada.value, false);
+$("btnWaze").onclick = irAWaze;
+$("btnMaps").onclick = irAMaps;
+$("btnCopiar").onclick = copiar;
+$("btnPegar").onclick = async () => {
+  try{
+    const t = await navigator.clipboard.readText();
+    elEntrada.value = t;
+    leer(t, false);
+  }catch(e){
+    estado("error","Pega el texto a mano en el recuadro");
+    elEntrada.focus();
+  }
+};
+elEntrada.addEventListener("paste", () => setTimeout(() => leer(elEntrada.value, false), 30));
+elProxy.addEventListener("change", () => alm.guardar("waze_proxy", elProxy.value.trim()));
+elAuto.addEventListener("change", () => alm.guardar("waze_auto", elAuto.checked));
+elNavegar.addEventListener("change", () => alm.guardar("waze_nav", elNavegar.checked));
+
+/* ---------- arranque ---------- */
+(function(){
+  elProxy.value  = alm.leer("waze_proxy", "");
+  elAuto.checked = alm.leer("waze_auto", true);
+  elNavegar.checked = alm.leer("waze_nav", true);
+  pintarHist();
+
+  const q = new URLSearchParams(location.search);
+  const compartido = [q.get("url"), q.get("text"), q.get("title")].filter(Boolean).join(" ").trim();
+  if(compartido){
+    elEntrada.value = compartido;
+    history.replaceState(null, "", location.pathname);
+    leer(compartido, elAuto.checked);
+  } else {
+    if(!elProxy.value) $("panelAjustes").open = true;
+    elEntrada.focus();
+  }
+
+  if("serviceWorker" in navigator){
+    addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+  }
+})();
+</script>
+</body>
+</html>
