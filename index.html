@@ -184,6 +184,7 @@
     </div>
 
     <div class="hist" id="hist"></div>
+    <p class="nota" id="version"></p>
   </details>
 </div>
 
@@ -286,6 +287,7 @@ function pintar(p, nota){
 
 /* ---------- resolución de enlaces cortos ---------- */
 // Va incluido en la app: así no depende de lo guardado en cada navegador.
+const VERSION = 6;   // la misma que CACHE en sw.js
 const RESOLUTOR = "https://maps-waze.esperance.workers.dev";
 const ESPERA = 15000;
 
@@ -483,6 +485,7 @@ elNavegar.addEventListener("change", () => alm.guardar("waze_nav", elNavegar.che
   elAuto.checked = alm.leer("waze_auto", true);
   elNavegar.checked = alm.leer("waze_nav", true);
   pintarHist();
+  $("version").textContent = "Versión " + VERSION;
 
   const q = new URLSearchParams(location.search);
   const compartido = [q.get("url"), q.get("text"), q.get("title")].filter(Boolean).join(" ").trim();
