@@ -1,0 +1,9 @@
+{
+  // Despliegue del Worker «maps-waze» en Cloudflare (Workers Builds).
+  // El nombre debe coincidir con el del panel de Cloudflare.
+  "name": "maps-waze",
+  "main": "worker.js",
+  "compatibility_date": "2026-08-02",
+  "workers_dev": true,
+  "keep_vars": true
+}
