@@ -27,7 +27,7 @@
     display:flex;justify-content:center;
     -webkit-text-size-adjust:100%;
   }
-  .app{width:100%;max-width:480px}
+  .app{width:100%;max-width:480px;min-width:0}
 
   header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
   .marca{
@@ -71,7 +71,8 @@
     width:100%;min-height:88px;resize:vertical;
     background:rgba(255,255,255,.05);color:var(--tinta);
     border:1px solid rgba(255,255,255,.14);border-radius:12px;
-    padding:12px 13px;font-family:var(--mono);font-size:13px;line-height:1.5;
+    padding:12px 13px;font-family:var(--mono);font-size:16px;line-height:1.4;
+    overflow-wrap:anywhere;
   }
   textarea::placeholder{color:#5d87ab}
   textarea:focus{outline:2px solid var(--turquesa);outline-offset:1px;border-color:transparent}
@@ -97,7 +98,7 @@
              border:1px solid rgba(255,255,255,.10)}
 
   details{margin-top:20px;border-top:1px solid rgba(255,255,255,.08);padding-top:12px}
-  summary{font-size:12px;color:var(--tenue);cursor:pointer;letter-spacing:.04em}
+  summary{list-style:none;font-size:12px;color:var(--tenue);cursor:pointer;letter-spacing:.04em}
   summary::-webkit-details-marker{display:none}
   summary:before{content:"▸ ";color:var(--turquesa)}
   details[open] summary:before{content:"▾ "}
@@ -106,7 +107,7 @@
   input[type=url]{
     width:100%;background:rgba(255,255,255,.05);color:var(--tinta);
     border:1px solid rgba(255,255,255,.14);border-radius:10px;
-    padding:10px 12px;font-family:var(--mono);font-size:12px;
+    padding:10px 12px;font-family:var(--mono);font-size:16px;
   }
   input[type=url]:focus{outline:2px solid var(--turquesa);outline-offset:1px;border-color:transparent}
   .check{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:13px;color:var(--tinta)}
@@ -169,8 +170,8 @@
 
     <div class="ajuste">
       <label class="campo" for="proxy">Resolutor de enlaces cortos</label>
-      <input type="url" id="proxy" placeholder="https://tu-worker.workers.dev" spellcheck="false">
-      <p class="nota">Los enlaces <code>maps.app.goo.gl</code> no llevan coordenadas dentro: hay que abrirlos en un servidor para ver adónde apuntan. Despliega <code>worker.js</code> en Cloudflare y pega aquí su dirección. Sin esto, los enlaces cortos se envían a Waze como búsqueda de texto.</p>
+      <input type="url" id="proxy" placeholder="Automático" spellcheck="false">
+      <p class="nota">Los enlaces <code>maps.app.goo.gl</code> no llevan coordenadas dentro: un servidor los abre para ver adónde apuntan. Déjalo vacío para usar el resolutor incluido; rellénalo solo si quieres usar otro.</p>
     </div>
 
     <div class="check">
@@ -284,21 +285,52 @@ function pintar(p, nota){
 }
 
 /* ---------- resolución de enlaces cortos ---------- */
-async function resolver(url){
-  const base = (elProxy.value || "").trim().replace(/\/+$/,"");
-  if(!base) return null;
+// Va incluido en la app: así no depende de lo guardado en cada navegador.
+const RESOLUTOR = "https://maps-waze.esperance.workers.dev";
+const ESPERA = 15000;
+
+function resolutores(){
+  let propio = (elProxy.value || "").trim().replace(/\/+$/,"");
+  if(propio && !/^https?:\/\//i.test(propio)) propio = "https://" + propio;
+  // Dos intentos como mínimo: un corte puntual de red no debe dejar sin coordenadas.
+  return propio && propio !== RESOLUTOR ? [propio, RESOLUTOR] : [RESOLUTOR, RESOLUTOR];
+}
+
+async function consultar(base, url){
   const ctrl = new AbortController();
-  const reloj = setTimeout(()=>ctrl.abort(), 12000);
+  const reloj = setTimeout(()=>ctrl.abort(), ESPERA);
   try{
-    const r = await fetch(base + "/?u=" + encodeURIComponent(url), {signal: ctrl.signal});
+    const r = await fetch(base + "/?u=" + encodeURIComponent(url), {signal: ctrl.signal, cache:"no-store"});
     // El 404 significa "resuelto, pero sin coordenadas": el cuerpo sigue sirviendo.
-    if(!r.ok && r.status !== 404) throw new Error("HTTP " + r.status);
-    return await r.json();
-  } finally { clearTimeout(reloj); }
+    if(!r.ok && r.status !== 404) throw new Error("el resolutor respondió con error " + r.status);
+    try{ return await r.json(); }
+    catch(e){ if(e.name === "AbortError") throw e; throw new Error("respuesta no válida del resolutor"); }
+  }catch(e){
+    if(e.name === "AbortError") throw new Error("el resolutor tardó demasiado");
+    if(e instanceof TypeError) throw new Error(navigator.onLine === false
+      ? "el móvil no tiene conexión"
+      : "no se pudo conectar con el resolutor (red, VPN o bloqueador)");
+    throw e;
+  }finally{ clearTimeout(reloj); }
+}
+
+/** Devuelve {res, fallo}: la mejor respuesta y, si no hubo ninguna, el motivo. */
+async function resolver(url){
+  let res = null, fallo = null;
+  for(const base of resolutores()){
+    try{
+      const r = await consultar(base, url);
+      if(r && r.lat !== undefined && r.lat !== null) return {res: r, fallo: null};
+      res = res || r;
+    }catch(e){ fallo = e.message; }
+  }
+  return {res, fallo: res ? null : fallo};
 }
 
 /* ---------- proceso principal ---------- */
+let consulta = 0;
 async function leer(texto, saltar){
+  const turno = ++consulta;
   const txt = (texto || "").trim();
   if(!txt){ estado("error","Nada que leer"); pintar(null); return; }
 
@@ -319,8 +351,8 @@ async function leer(texto, saltar){
     estado("trabajando","Resolviendo enlace corto…");
     pintar(null, "");
 
-    let res = null;
-    try{ res = await resolver(corto); }catch(e){}
+    const {res, fallo} = await resolver(corto);
+    if(turno !== consulta) return;   // ya se está leyendo otro punto
 
     const nombre = (res && util(res.nombre)) ? res.nombre : nomLocal;
 
@@ -337,15 +369,16 @@ async function leer(texto, saltar){
     if(util(nombre)){
       estado("error","Sin coordenadas: se buscará por nombre");
       pintar({texto: nombre},
-        "<b>"+escapar(nombre)+"</b><br>El enlace no dio coordenadas; Waze buscará este nombre.");
+        "<b>"+escapar(nombre)+"</b><br>" + (fallo
+          ? "Sin coordenadas: " + escapar(fallo) + ". Pulsa «Leer punto» para reintentar."
+          : "El enlace no dio coordenadas; Waze buscará este nombre."));
       recordar(nombre, null);
       if(saltar) irAWaze();
       return;
     }
-    estado("error", elProxy.value ? "El enlace corto no se pudo resolver" : "Falta el resolutor en Ajustes");
-    pintar(null, elProxy.value
-      ? "Vuelve a intentarlo, o abre el enlace en el navegador y copia la dirección larga."
-      : "Configura el resolutor en Ajustes.");
+    estado("error", "El enlace corto no se pudo resolver");
+    pintar(null, (fallo ? "Motivo: " + escapar(fallo) + ". " : "") +
+      "Pulsa «Leer punto» para reintentar, o abre el enlace en el navegador y copia la dirección larga.");
     return;
   }
 
@@ -458,8 +491,7 @@ elNavegar.addEventListener("change", () => alm.guardar("waze_nav", elNavegar.che
     history.replaceState(null, "", location.pathname);
     leer(compartido, elAuto.checked);
   } else {
-    if(!elProxy.value) $("panelAjustes").open = true;
-    elEntrada.focus();
+    if(matchMedia("(pointer:fine)").matches) elEntrada.focus();
   }
 
   if("serviceWorker" in navigator){

@@ -25,7 +25,7 @@ Los enlaces `maps.app.goo.gl/XXXX` que genera el botón Compartir de Google Maps
 npx wrangler deploy worker.js --name maps-waze --compatibility-date 2026-01-01
 ```
 
-O pégalo en el editor de un Worker nuevo desde el panel de Cloudflare. Copia la URL resultante en **Ajustes → Resolutor de enlaces cortos** dentro de la app; queda guardada en el móvil.
+O pégalo en el editor de un Worker nuevo desde el panel de Cloudflare. La app ya lleva incluida la dirección `https://maps-waze.esperance.workers.dev` (constante `RESOLUTOR` de `index.html`), así que no hay que configurar nada en cada móvil. Para usar otro resolutor, escribe su URL en **Ajustes → Resolutor de enlaces cortos**; si falla, se recurre al incluido.
 
 Comprobación rápida:
 
